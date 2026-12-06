@@ -12,6 +12,7 @@ function sessionCookieWith(string $setup): array
     $autoload = var_export(dirname(__DIR__) . '/vendor/autoload.php', true);
 
     $script = <<<PHP
+    <?php
     $setup
     namespace {
         require $autoload;
@@ -20,7 +21,13 @@ function sessionCookieWith(string $setup): array
     }
     PHP;
 
-    $output = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1');
+    // a script file, not `php -r`: quoting a multi-line script breaks on Windows
+    $file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('leaf-session-', true) . '.php';
+    file_put_contents($file, $script);
+
+    $output = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($file) . ' 2>&1');
+
+    unlink($file);
 
     return json_decode((string) $output, true) ?? ['error' => $output];
 }
