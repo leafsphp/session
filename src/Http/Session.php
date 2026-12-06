@@ -20,8 +20,55 @@ class Session
     public static function start()
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
+            $cookie = static::cookieParams();
+
+            if ($cookie) {
+                session_set_cookie_params($cookie);
+            }
+
             session_start();
         }
+    }
+
+    /**
+     * Check if a session is active without starting one
+     */
+    public static function isActive(): bool
+    {
+        return session_status() === PHP_SESSION_ACTIVE;
+    }
+
+    /**
+     * The cookie settings a new session should start with.
+     *
+     * PHP locks these in when the session starts, so whichever code touches the
+     * session first has to apply them. Leaf Auth's `session.cookie` is used when
+     * session auth is on, then Leaf's own `session.cookie` config.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function cookieParams(): array
+    {
+        $cookie = null;
+
+        if (class_exists('Leaf\Auth\Config') && \Leaf\Auth\Config::get('session')) {
+            $cookie = \Leaf\Auth\Config::get('session.cookie');
+        }
+
+        if (!is_array($cookie) && class_exists('Leaf\Config')) {
+            $cookie = \Leaf\Config::getStatic('session.cookie');
+        }
+
+        if (!is_array($cookie)) {
+            return [];
+        }
+
+        $allowed = ['lifetime', 'path', 'domain', 'secure', 'httponly', 'samesite'];
+
+        return array_filter(
+            array_intersect_key($cookie, array_flip($allowed)),
+            fn ($value) => $value !== null,
+        );
     }
 
     /**
