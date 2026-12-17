@@ -15,6 +15,11 @@ use Leaf\Anchor;
 class Session
 {
     /**
+     * Id of the session this request closed with close(), if it did
+     */
+    protected static $closed = null;
+
+    /**
      * Start a session if one isn't already started
      */
     public static function start()
@@ -27,6 +32,45 @@ class Session
             }
 
             session_start();
+        }
+    }
+
+    /**
+     * Save the session and let go of its lock, for a request that is done writing to it.
+     *
+     * PHP holds a lock on the session until the request ends, so a second request
+     * from the same visitor waits for the first. After close() that wait is over.
+     * Reads keep working from what was loaded, and a later write opens the
+     * session again.
+     */
+    public static function close(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            static::$closed = session_id();
+
+            session_write_close();
+        }
+    }
+
+    /**
+     * Has this request closed the session it was using?
+     */
+    public static function isClosed(): bool
+    {
+        return static::$closed !== null
+            && static::$closed !== ''
+            && session_status() !== PHP_SESSION_ACTIVE
+            && session_id() === static::$closed;
+    }
+
+    /**
+     * Make the session readable: start it, unless this request has closed it,
+     * in which case what was loaded is still in $_SESSION
+     */
+    protected static function open(): void
+    {
+        if (!static::isClosed()) {
+            static::start();
         }
     }
 
@@ -82,7 +126,7 @@ class Session
      */
     public static function get($param, $default = null, bool $sanitize = true)
     {
-        static::start();
+        static::open();
 
         $data = Anchor::deepGetDot($_SESSION, $param);
 
@@ -121,7 +165,7 @@ class Session
      */
     public static function body()
     {
-        static::start();
+        static::open();
 
         return $_SESSION;
     }
@@ -257,7 +301,7 @@ class Session
     public static function id($id = null)
     {
         if (!$id) {
-            static::start();
+            static::open();
 
             return session_id();
         }
